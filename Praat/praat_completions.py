@@ -774,6 +774,15 @@ class PraatStatusBarHints(sublime_plugin.EventListener):
 # it. When the user types "to Pi" and selects "To Pitch (...)", the lowercase
 # "to " stays. This TextCommand fixes the case after completion.
 
+_ASSIGNMENT_RE = re.compile(r"\.?[A-Za-z_][A-Za-z0-9_]*(?:\$#?|#{1,2})?\s*=(?!=)\s*")
+
+
+def _assignment_rhs_start(line):
+    """Return the offset of the command in a variable assignment, or zero."""
+    assignment = _ASSIGNMENT_RE.match(line)
+    return assignment.end() if assignment else 0
+
+
 class PraatFixCaseCommand(sublime_plugin.TextCommand):
     """Fix command name case on the current line after completion."""
 
@@ -795,6 +804,9 @@ class PraatFixCaseCommand(sublime_plugin.TextCommand):
                     effective = effective[skip:]
                     break
 
+            rhs_start = _assignment_rhs_start(effective)
+            effective = effective[rhs_start:]
+
             # Extract command portion (before first colon, or whole line)
             cmd_part = effective.split(":")[0].strip() if ":" in effective else effective.strip()
             cmd_lower = cmd_part.lower()
@@ -804,7 +816,7 @@ class PraatFixCaseCommand(sublime_plugin.TextCommand):
                 correct_name = _command_lookup[cmd_lower][0][0]
                 typed_name = effective[:len(correct_name)]
                 if typed_name != correct_name:
-                    start = line_region.begin() + indent + skip
+                    start = line_region.begin() + indent + skip + rhs_start
                     end = start + len(correct_name)
                     self.view.replace(
                         edit,
@@ -1074,7 +1086,6 @@ class PraatCompletionListener(sublime_plugin.EventListener):
             pre_text = line_prefix[:-len(prefix)]
         else:
             pre_text = line_prefix
-        pre_text_lower = pre_text.lower().rstrip()
 
         results = []
 
@@ -1117,19 +1128,19 @@ class PraatCompletionListener(sublime_plugin.EventListener):
                 proc_results, flags=sublime.INHIBIT_WORD_COMPLETIONS)
 
         # --- Commands (per-variant) ---
+        rhs_start = _assignment_rhs_start(line_prefix)
+        command_prefix = line_prefix_lower[rhs_start:]
+        command_pre_text = pre_text[rhs_start:]
         schema = _data.get("schema_version", 1)
         commands = _data.get("commands", {})
         for name, variants_data in commands.items():
 
-            # Match from line start — case-insensitive so "to Pi" finds
-            # "To Pitch". Note: if the user typed the verb prefix in wrong
-            # case (e.g. "to" instead of "To"), the wrong-case prefix stays
-            # on the line after completion. Praat is case-sensitive, so the
-            # user will need to fix it — but at least they see the options.
-            if name.lower().startswith(line_prefix_lower):
-                remaining_name = name[len(pre_text):]
+            # Sublime only replaces the last word. Leave the assignment
+            # and any already-typed command words outside the snippet.
+            if command_prefix and name.lower().startswith(command_prefix):
+                remaining_name = name[len(command_pre_text):]
                 trigger = remaining_name
-            elif not pre_text.strip():
+            elif not rhs_start and not command_pre_text.strip():
                 # Word-boundary match: ONLY when cursor is at line start
                 # (no partial command already typed). Lets "CPPS" match
                 # "Get CPPS", "Pitch" match "To Pitch (...)", etc.
@@ -1415,6 +1426,7 @@ class PraatCompletionListener(sublime_plugin.EventListener):
                 cmd_part = cmd_part[len(kw):]
                 break
 
+        cmd_part = cmd_part[_assignment_rhs_start(cmd_part):]
         cmd_lower = cmd_part.lower()
         if cmd_lower in _command_lookup:
             correct_name = _command_lookup[cmd_lower][0][0]
