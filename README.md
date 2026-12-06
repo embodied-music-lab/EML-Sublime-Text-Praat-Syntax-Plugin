@@ -1,12 +1,16 @@
 # EML Sublime Text Praat Syntax Plugin
 
-**v0.9-beta.5** | June 2026
+**v0.9-beta.6** | December 2026
 
 A comprehensive Praat scripting environment for Sublime Text 4, providing syntax highlighting, intelligent autocomplete with parameter tables, hover documentation, and clinical voice analysis guidance.
 
 Part of the [EML PraatGen](https://github.com/embodied-music-lab/PraatGen) project.
 
+![Building and running a Praat pitch-contour script from Sublime Text](EML_Sublime_Text_Pitch_Demo.gif)
+
 ## What's new in this build
+
+**Fixed issue where a command would not auto complete if preceded by variable =.**
 
 **Procedure support — `@`-call autocomplete for your own procedures, a fixed `procedure`/`endproc` scaffold, and a full procedure reference on hover.**
 
